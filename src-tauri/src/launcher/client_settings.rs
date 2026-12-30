@@ -218,6 +218,11 @@ pub struct Undo {
 }
 
 impl Undo {
+    #[cfg(target_os = "macos")]
+    pub(super) fn verified(&self) -> bool {
+        matches!(read_file(&self.file), Ok(Some((text, _))) if read(&text) == self.want)
+    }
+
     pub fn keep_until(mut self, stop: &std::sync::atomic::AtomicBool) -> Undo {
         while !stop.load(std::sync::atomic::Ordering::Relaxed) {
             self.keep();

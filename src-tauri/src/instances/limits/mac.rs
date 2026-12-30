@@ -27,7 +27,8 @@ pub(super) fn assign_job(pid: u32, t0: u64, cap: Option<u8>) -> Result<Job> {
 }
 
 pub fn trim(pid: u32, t0: u64) -> Result<()> {
-    verify_client(pid, t0)
+    verify_client(pid, t0)?;
+    Err(AppError::Invalid("Manual memory trimming is unavailable on macOS.".into()))
 }
 
 pub(super) fn set_affinity(pid: u32, t0: u64, _mask: Option<u64>) -> Result<()> {

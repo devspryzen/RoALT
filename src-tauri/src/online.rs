@@ -19,6 +19,9 @@ pub struct Online {
 }
 
 pub async fn ping(playing: usize) -> Option<Online> {
+    if cfg!(target_os = "macos") {
+        return None;
+    }
     let http = crate::http::client("online")?;
     crate::http::note(ONLINE_URL, crate::model::Feature::Online);
     let sent = http.post(ONLINE_URL).json(&serde_json::json!({ "id": *LAUNCH_ID, "playing": playing })).send().await;

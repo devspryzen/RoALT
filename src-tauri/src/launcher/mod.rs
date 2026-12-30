@@ -6,6 +6,8 @@ pub mod card;
 pub mod client;
 pub mod client_settings;
 pub mod flags;
+#[cfg(target_os = "macos")]
+mod mac_budget;
 #[cfg(target_os = "linux")]
 pub mod follow;
 pub mod links;
@@ -219,13 +221,17 @@ pub async fn launch(
     }
     let may_mutate =
         (cfg!(not(target_os = "linux")) && (fps > 0 || low_graphics)) || (!set.is_empty() && !exe.bootstrapper);
-    let held = if may_mutate {
+    let held = if may_mutate || cfg!(target_os = "macos") {
         SettingsHold::Exclusive(client_settings::LOCK.write().await)
     } else {
         SettingsHold::Shared(client_settings::LOCK.read().await)
     };
     #[cfg(not(target_os = "linux"))]
-    let undo = client_settings::apply(&s.db, fps, low_graphics);
+    let undo = {
+        #[cfg(target_os = "macos")]
+        mac_budget::check()?;
+        client_settings::apply(&s.db, fps, low_graphics)
+    };
     #[cfg(target_os = "linux")]
     let undo: Option<client_settings::Undo> = None;
     let (fps_in_force, fps_source) = if fps > 0 && (undo.is_some() || cfg!(target_os = "linux")) {
@@ -242,6 +248,17 @@ pub async fn launch(
         }
         (false, false) => flags::apply(&exe.path, &set),
     };
+    #[cfg(target_os = "macos")]
+    {
+        let xml_ok = (fps == 0 && !low_graphics) || undo.as_ref().is_some_and(|u| u.verified());
+        let flags_ok = set.is_empty() || flags.as_ref().is_some_and(|f| f.verified(&set));
+        if !xml_ok || !flags_ok {
+            if let Some(u) = undo { u.put_back(); }
+            if let Some(f) = flags { f.put_back(); }
+            let reason = if !xml_ok { "FPS or quality settings" } else { "render flags" };
+            return Err(AppError::Invalid(format!("Mac launch stopped. Could not verify {reason}.")));
+        }
+    }
     let mutated = undo.as_ref().is_some_and(|u| u.mutated) || flags.is_some();
     let held = match held {
         SettingsHold::Exclusive(w) if !mutated => SettingsHold::Shared(tokio::sync::RwLockWriteGuard::downgrade(w)),

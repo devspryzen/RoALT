@@ -140,7 +140,26 @@ impl Undo {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn mac_file() -> Option<PathBuf> {
+    Some(crate::platform::home_dir()?.join("Library/Preferences/com.roblox.Roblox/ClientAppSettings.json"))
+}
+
+#[cfg(target_os = "macos")]
+impl Undo {
+    pub(super) fn verified(&self, set: &[(&str, &str)]) -> bool {
+        let Ok(text) = std::fs::read_to_string(&self.file) else { return false };
+        let Ok(value) = serde_json::from_str::<Value>(&text) else { return false };
+        merge(Some(&text), set).and_then(|s| serde_json::from_str::<Value>(&s).ok()) == Some(value)
+    }
+}
+
 pub fn restore() {
+    #[cfg(target_os = "macos")]
+    if let Some(file) = mac_file() {
+        let _ = put_back_at(&file);
+        return;
+    }
     for dir in super::client::versions_dirs() {
         for build in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let _ = put_back_at(&build.path().join("ClientSettings").join("ClientAppSettings.json"));
@@ -155,6 +174,8 @@ pub fn restore() {
 
 pub fn apply(exe: &Path, set: &[(&str, &str)]) -> Option<Undo> {
     let file = exe.parent()?.join("ClientSettings").join("ClientAppSettings.json");
+    #[cfg(target_os = "macos")]
+    let file = if exe.ends_with("Contents/MacOS/RobloxPlayer") { mac_file()? } else { file };
     if !put_back_at(&file) {
         log::warn!("FFlags skipped: the user's own {} couldn't be put back", file.display());
         return None;
