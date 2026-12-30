@@ -122,6 +122,17 @@ pub fn launch_args(text: &str) -> Result<Vec<String>> {
     Ok(args)
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn mac_resolution_args(mut args: Vec<String>, low: bool, lighter: bool, fps: u32) -> Vec<String> {
+    let explicit = args.iter().any(|arg| {
+        arg.split('=').next().is_some_and(|key| key.eq_ignore_ascii_case("-AppleMagnifiedMode"))
+    });
+    if low && lighter && fps == 5 && !explicit {
+        args.extend(["-AppleMagnifiedMode".to_owned(), "YES".to_owned()]);
+    }
+    args
+}
+
 fn args_for(s: &App, account_id: i64) -> Result<Vec<String>> {
     let own = s.db.effective(account_id)?.launch_args;
     launch_args(&own.map_or_else(|| s.db.settings().map(|v| v.launch_args), Ok)?)
@@ -214,6 +225,8 @@ pub async fn launch(
         FlagScope::Account => &account.custom_flags,
     };
     let set = flags::launch_set(lighter, custom);
+    #[cfg(target_os = "macos")]
+    let args = mac_resolution_args(args, low_graphics, lighter.is_some(), fps);
 
     enum SettingsHold {
         Shared(#[expect(dead_code)] tokio::sync::RwLockReadGuard<'static, ()>),
@@ -727,6 +740,20 @@ mod tests {
         super::UNIVERSE_OF.lock().unwrap().insert(5, Some(77));
         let api = crate::roblox_api::Client::new(std::sync::Arc::new(|_, _| {}));
         assert_eq!(super::universe_of(&api, 5).await.unwrap(), Some(77));
+    }
+
+    #[test]
+    fn legacy_resolution_respects_overrides() {
+        use super::mac_resolution_args;
+        let plain = vec!["-test".to_owned()];
+        assert_eq!(mac_resolution_args(plain.clone(), true, true, 5), ["-test", "-AppleMagnifiedMode", "YES"]);
+        for (low, lighter, fps) in [(false, true, 5), (true, false, 5), (true, true, 15), (true, true, 0)] {
+            assert_eq!(mac_resolution_args(plain.clone(), low, lighter, fps), plain);
+        }
+        for value in ["-AppleMagnifiedMode NO", "-AppleMagnifiedMode YES", "-AppleMagnifiedMode=NO"] {
+            let args = launch_args(value).unwrap();
+            assert_eq!(mac_resolution_args(args.clone(), true, true, 5), args);
+        }
     }
 
     #[test]

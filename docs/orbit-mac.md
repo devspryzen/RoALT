@@ -12,4 +12,6 @@ Before launching, Orbit reserves the larger of the configured reserve and the la
 
 Orbit checks saved FPS and graphics settings before launch. Roblox may ignore them. The Mac online counter is disabled.
 
-Reapply **Max Alts** globally and relaunch players. Mac requests 5 FPS, texture 0, quality 1, 1× MSAA and automatic DPI scaling. Previews and tiny resizing are off. Balanced uses 15 FPS and 1 FPS previews. Account overrides can take precedence.
+Reapply **Max Alts** and restart players. Low graphics + lighter rendering at 5 FPS requests legacy resolution (`-AppleMagnifiedMode YES`). Set `-AppleMagnifiedMode NO` in Launch arguments to opt out. Retina text may look blurry.
+
+Texture 0 is the lowest quality. Flags are temporarily written beside the player in `Contents/MacOS/ClientSettings/ClientAppSettings.json` and restored after the startup check. If the bundle is read-only, disable lighter rendering to launch without flags.

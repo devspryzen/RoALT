@@ -118,11 +118,21 @@ const SAVED: &str = "ClientAppSettings.json.roalt-before";
 
 fn put_back_at(file: &Path) -> bool {
     let saved = file.with_file_name(SAVED);
-    let Ok(kept) = std::fs::read(&saved) else { return true };
+    #[cfg(target_os = "macos")]
+    if saved.is_symlink() || file.is_symlink() || file.with_extension("json.roalt").is_symlink()
+        || file.parent().is_some_and(Path::is_symlink)
+    {
+        return false;
+    }
+    let kept = match std::fs::read(&saved) {
+        Ok(bytes) => bytes,
+        Err(e) => return e.kind() == ErrorKind::NotFound,
+    };
     let done = match kept.split_first() {
         Some((b'1', bytes)) => write(file, bytes),
-        _ => retry(|| std::fs::remove_file(file))
+        Some((b'0', rest)) if rest.is_empty() => retry(|| std::fs::remove_file(file))
             .or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e) }),
+        _ => return false,
     };
     match done.and_then(|()| retry(|| std::fs::remove_file(&saved))) {
         Ok(()) => true,
@@ -144,7 +154,7 @@ impl Undo {
 }
 
 #[cfg(target_os = "macos")]
-fn mac_file() -> Option<PathBuf> {
+fn legacy_mac_file() -> Option<PathBuf> {
     Some(crate::platform::home_dir()?.join("Library/Preferences/com.roblox.Roblox/ClientAppSettings.json"))
 }
 
@@ -159,9 +169,9 @@ impl Undo {
 
 pub fn restore() {
     #[cfg(target_os = "macos")]
-    if let Some(file) = mac_file() {
+    if let Some(file) = legacy_mac_file() {
+        // Recover a previous Orbit launch interrupted before the path migration.
         let _ = put_back_at(&file);
-        return;
     }
     for dir in super::client::versions_dirs() {
         for build in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -177,8 +187,6 @@ pub fn restore() {
 
 pub fn apply(exe: &Path, set: &[(&str, &str)]) -> Option<Undo> {
     let file = exe.parent()?.join("ClientSettings").join("ClientAppSettings.json");
-    #[cfg(target_os = "macos")]
-    let file = if exe.ends_with("Contents/MacOS/RobloxPlayer") { mac_file()? } else { file };
     if !put_back_at(&file) {
         log::warn!("FFlags skipped: the user's own {} couldn't be put back", file.display());
         return None;
@@ -293,6 +301,27 @@ mod tests {
         assert!(check(&one("FIntX", &"9".repeat(1025))).is_err());
         let many: BTreeMap<String, String> = (0..501).map(|n| (format!("FIntX{n}"), "1".into())).collect();
         assert!(check(&many).is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_player_uses_bundle_settings_and_restores_original() {
+        let dir = std::env::temp_dir().join(format!("orbit-{}", uuid::Uuid::new_v4()));
+        let bin = dir.join("Roblox.app/Contents/MacOS");
+        let file = bin.join("ClientSettings/ClientAppSettings.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let own = br#"{"MySetting":"keep"}"#;
+        std::fs::write(&file, own).unwrap();
+        let set = flags_of(&RenderFlags::default());
+        let undo = apply(&bin.join("RobloxPlayer"), &set).unwrap();
+        assert_eq!(undo.file, file);
+        assert!(undo.verified(&set));
+        let actual: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(actual["DFIntTextureQualityOverride"], "0");
+        assert_eq!(actual["MySetting"], "keep");
+        undo.put_back();
+        assert_eq!(std::fs::read(&file).unwrap(), own);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
