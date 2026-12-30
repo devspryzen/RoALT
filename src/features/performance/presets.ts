@@ -3,11 +3,15 @@ import type { GpuAdapter } from "../../bindings/GpuAdapter";
 import type { Gpu } from "../../bindings/Gpu";
 import type { PresetRooms } from "../../bindings/PresetRooms";
 import type { RenderFlags } from "../../bindings/RenderFlags";
+import { isMac } from "../../app/platform";
 import { fmtList, t, type Key } from "../../i18n";
 import { accountName } from "../accounts/shared";
 
 export const FACTS_SHOWN = 3;
 
+const mac = isMac();
+const maxFps = mac ? 5 : 10;
+const balancedFps = mac ? 15 : 30;
 const noThrottle = { mb: 0, cpuCap: 10 };
 const lightest: RenderFlags = {
   msaa: "x1",
@@ -28,30 +32,30 @@ export const PRESETS: readonly Preset[] = [
     label: "performance.preset.maxAlts",
     tag: "performance.tagMaxAlts",
     facts: () => [
-      t("dashboard.fps", { fps: 10 }),
+      t("dashboard.fps", { fps: maxFps }),
       t("settings.lowGraphics"),
-      t("performance.tinyOnLaunch"),
+      ...(mac ? [] : [t("performance.tinyOnLaunch")]),
       t("settings.minimize"),
-      t("performance.factFair", { n: 25 }),
+      ...(mac ? [] : [t("performance.factFair", { n: 25 })]),
       t("performance.factMainAccount"),
       t("performance.factBootstrapper"),
       t("performance.factAfk"),
       t("performance.factNextLaunch"),
     ],
     profile: {
-      fpsCap: 10,
+      fpsCap: maxFps,
       lowGraphics: true,
       lighterRendering: true,
       renderFlags: { ...lightest, graySky: true, pauseVoxelizer: true },
       minimizeOnLaunch: true,
-      tinyOnLaunch: true,
-      microWidth: 240,
-      microHeight: 180,
-      trimEveryMin: 15,
-      autoSpread: true,
-      fairCap: true,
+      tinyOnLaunch: !mac,
+      microWidth: mac ? 800 : 240,
+      microHeight: mac ? 604 : 180,
+      trimEveryMin: mac ? 0 : 15,
+      autoSpread: !mac,
+      fairCap: !mac,
       adaptive: { enabled: true, background: { cpuCap: 25, eco: true, trimEveryMin: null, affinity: null } },
-      previewFps: 5,
+      previewFps: mac ? 0 : 5,
     },
   },
   {
@@ -59,22 +63,22 @@ export const PRESETS: readonly Preset[] = [
     label: "performance.preset.balanced",
     tag: "performance.tagBalanced",
     facts: () => [
-      t("dashboard.fps", { fps: 30 }),
+      t("dashboard.fps", { fps: balancedFps }),
       t("settings.lowGraphics"),
       t("performance.factOnScreen"),
-      t("performance.factBg", { n: 50 }),
+      ...(mac ? [] : [t("performance.factBg", { n: 50 })]),
     ],
     profile: {
-      fpsCap: 30,
+      fpsCap: balancedFps,
       lowGraphics: true,
       lighterRendering: true,
       renderFlags: lightest,
       minimizeOnLaunch: false,
       ...normalWindows,
-      trimEveryMin: 30,
-      autoSpread: true,
+      trimEveryMin: mac ? 0 : 30,
+      autoSpread: !mac,
       adaptive: { enabled: true, background: { cpuCap: 50, eco: true, trimEveryMin: null, affinity: null } },
-      previewFps: 15,
+      previewFps: mac ? 1 : 15,
     },
   },
   {

@@ -135,7 +135,11 @@ fn run(requests: &Receiver<Request>) {
         if swept.elapsed() >= IDLE {
             swept = Instant::now();
             last_at.retain(|_, t| t.elapsed() < IDLE * 3);
-            shots().retain(|wid, _| last_at.contains_key(wid));
+            // A stream of thumbnails must not keep an old full-size capture alive.
+            shots().retain(|_, pictures| {
+                pictures.by_level.retain(|_, shot| shot.at.elapsed() < IDLE);
+                !pictures.by_level.is_empty()
+            });
         }
     }
 }

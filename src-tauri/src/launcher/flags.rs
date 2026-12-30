@@ -48,6 +48,9 @@ fn flags_of(r: &RenderFlags) -> Vec<(&'static str, &'static str)> {
     }
     if r.lowest_frm {
         f.push(("DFIntDebugFRMQualityLevelOverride", "1"));
+        // Allow client-side DPI scaling instead of forcing native Retina resolution.
+        #[cfg(target_os = "macos")]
+        f.push(("DFFlagDisableDPIScale", "False"));
     }
     if r.pause_voxelizer {
         f.push(("DFFlagDebugPauseVoxelizer", "True"));
@@ -237,6 +240,11 @@ mod tests {
         let has = |r: RenderFlags, k: &str| flags_of(&r).iter().find(|(f, _)| *f == k).map(|(_, v)| *v);
         let d = RenderFlags::default();
         assert_eq!(has(d, "FIntDebugForceMSAASamples"), Some("1"));
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(has(d, "DFFlagDisableDPIScale"), Some("False"));
+            assert_eq!(has(RenderFlags { lowest_frm: false, ..d }, "DFFlagDisableDPIScale"), None);
+        }
         assert_eq!(has(d, "FFlagDebugSkyGray"), None);
         assert_eq!(has(d, "FIntFRMMaxGrassDistance"), Some("0"));
         assert_eq!(has(d, "DFIntDebugFRMQualityLevelOverride"), Some("1"));
